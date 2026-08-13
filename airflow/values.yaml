@@ -1,0 +1,94 @@
+# ==========================================================
+# values.yaml - Apache Airflow Helm Chart (apache-airflow/airflow)
+# Kurulum: helm install airflow apache-airflow/airflow -n airflow -f values.yaml
+# ==========================================================
+
+# ---- EXECUTOR SEÇİMİ ----
+# Basit/tek-node lokal test için: LocalExecutor
+# Pod bazlı, ölçeklenebilir çalışma için: CeleryExecutor (worker pod'ları ayrı ayrı ayağa kalkar)
+executor: "CeleryExecutor"
+# Tek node minikube/kind'de hızlı test istiyorsan yukarıyı "LocalExecutor" yap
+# ve aşağıdaki "workers" bloğunu (Celery'ye özel) yok sayabilirsin.
+
+# ---- IMAGE ----
+images:
+  airflow:
+    repository: apache/airflow
+    tag: "3.3.0"
+    pullPolicy: IfNotPresent
+
+# ---- FERNET KEY / SECRET (prod'da mutlaka değiştirilmeli) ----
+fernetKey: "LgUvZgNw0l7TP0xvkHB4vNODUUDdVZ3xPzxKPjXw1JE="
+webserverSecretKey: "random_secret"
+
+# ---- DAGS ----
+# En basit lokal senaryo: DAG dosyalarını bir hostPath/ConfigMap yerine
+# persistent volume + kubectl cp ile taşımak, ya da git-sync kullanmak.
+dags:
+  gitSync:
+    enabled: false
+    # git-sync kullanmak istersen:
+    # enabled: true
+    # repo: https://github.com/<kullanici>/<repo>.git
+    # branch: main
+    # subPath: "dags"
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClassName: standard   # minikube default storageclass
+
+# ---- LOGS ----
+logs:
+  persistence:
+    enabled: true
+    size: 2Gi
+
+# ---- WEBSERVER (Airflow UI) ----
+webserver:
+  service:
+    type: NodePort   # minikube/kind üzerinden kolay erişim için
+    ports:
+      - name: airflow-ui
+        port: 8080
+        targetPort: 8080
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+
+# ---- SCHEDULER ----
+scheduler:
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "512Mi"
+
+# ---- WORKERS (yalnızca CeleryExecutor için geçerli) ----
+workers:
+  replicas: 1
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "512Mi"
+
+# ---- REDIS (CeleryExecutor broker olarak kullanır, chart default açık gelir) ----
+redis:
+  enabled: true
+
+# ---- POSTGRESQL (chart'ın kendi içindeki dahili DB; tek node test için yeterli) ----
+postgresql:
+  enabled: true
+
+# ---- EXTRA ENV: data-service'e erişim bilgisi DAG'larda kullanılabilsin diye ----
+env:
+  - name: DATA_SERVICE_URL
+    value: "http://data-service.data-platform.svc.cluster.local:8080"
+
+# ---- RBAC / SERVICE ACCOUNT (KubernetesPodOperator kullanacaksan pod oluşturma izni gerekir) ----
+rbac:
+  create: true
+serviceAccount:
+  create: true

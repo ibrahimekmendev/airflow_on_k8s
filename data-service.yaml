@@ -1,0 +1,72 @@
+---
+# ==========================================================
+# Data Service - Deployment
+# Mevcut Dockerized data servisini K8s cluster'a alır.
+# ==========================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-service
+  namespace: data-platform
+  labels:
+    app: data-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: data-service
+  template:
+    metadata:
+      labels:
+        app: data-service
+    spec:
+      containers:
+        - name: data-service
+          # Local build ise 'imagePullPolicy: Never' + minikube/kind image load kullan.
+          # Bir registry'ye push ediyorsan (ör. Docker Hub, GHCR) tag'i ve pull policy'yi ona göre güncelle.
+          image: data-service:latest
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ENV
+              value: "kubernetes"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+# ==========================================================
+# Data Service - Service (cluster içi erişim için ClusterIP)
+# Airflow DAG'ları bu servise "http://data-service.data-platform.svc.cluster.local:8080"
+# adresi üzerinden erişecek.
+# ==========================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-service
+  namespace: data-platform
+spec:
+  selector:
+    app: data-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
